@@ -1,6 +1,6 @@
 ---
 name: flowus-cli
-description: Use when an agent needs to call the FlowUs API through the FlowUs CLI, authenticate FlowUs, upload a file, create or update a page, query a database, configure native relation/formula/rollup fields, search content, edit Markdown page content, or any task involving the `flowus` command.
+description: Use when an agent needs to call the FlowUs API through the FlowUs CLI, authenticate FlowUs, manage comments and replies, append blocks safely, check editor locks, upload a file, create or update a page, query a database, configure native relation/formula/rollup fields, search content, edit Markdown page content, or any task involving the `flowus` command.
 metadata:
   openclaw:
     envVars:
@@ -20,8 +20,10 @@ metadata:
 
 # FlowUs CLI
 
-Use the FlowUs CLI (`flowus`) for FlowUs V2 API work: pages, blocks,
-databases, search, Markdown content, and files.
+Use the FlowUs CLI (`flowus`) for pages, blocks, comments, databases, search,
+Markdown content and files. For **comments, replies, editor locks or appending
+blocks**, read [Collaboration and older CLIs](references/collaboration.md)
+before choosing a command. Keep existing blocks and discussions when appending.
 
 Carry out the user-authorized operation through the installed CLI; do not stop
 at describing commands when execution is requested. For native database fields,
@@ -47,7 +49,7 @@ else
 fi
 ```
 
-If the CLI is missing or outdated, explain that the official installer is
+If the CLI is missing, explain that the official installer is
 available at `https://cdn2.flowus.cn/flowus-cli/install` (or
 `https://cdn2.flowus.cn/flowus-cli/install.ps1` on Windows). Do not download,
 execute, or update it until the user explicitly approves that action.
@@ -66,6 +68,13 @@ flowus --json doctor
 flowus --json whoami
 ```
 
+On a verified custom V2 API host, an HTML response can indicate a web
+identity route mismatch. Only if the CLI is known to probe `/api/users/me`
+there, verify the integration with `flowus --json api call GET /v2/users/me`
+on the **same host and credential**. Require a successful V2 response with
+the expected identity and workspace. Stop on a mismatch or API rejection.
+Never use this diagnostic to retry a denied operation.
+
 Continue only when the checks show authenticated FlowUs credentials. If
 authentication is missing or invalid, do not start a login flow automatically.
 Explain the available options and wait for the user's explicit choice:
@@ -77,9 +86,8 @@ Explain the available options and wait for the user's explicit choice:
 - Configure `FLOWUS_TOKEN` or saved credentials through an approved secret
   channel.
 
-Do not run plain `flowus login` in agent sessions because it can block on an
-interactive method prompt. Do not make API calls or draw conclusions from
-incomplete data until authentication is verified. After the user explicitly
+Avoid plain `flowus login` in agent sessions because its interactive prompt
+can block. Verify authentication before acting on content. After the user
 approves a login method, run only that selected method and then rerun
 `flowus --json doctor` and `flowus --json whoami`.
 
@@ -97,8 +105,12 @@ remote environment:
 flowus --json login --manual
 ```
 
-If a command is missing or help output looks stale, explain that `flowus update`
-can update the CLI and wait for explicit user approval before running it.
+Check the exact subcommand and flags with `--help` before sending a request.
+A missing local command, flag or embedded endpoint can mean the CLI predates
+the API. Use the documented `flowus api call` equivalent if it supports every
+required option. Keep the same account, workspace and host. If no compatible
+route exists, explain which feature is missing and offer `flowus update` for
+the public CLI. Run an update only with explicit approval, then check help again.
 
 Useful install overrides:
 
@@ -208,15 +220,18 @@ Before any remote create, update, append, upload, replace, or raw API write:
 2. Read the current target first when feasible. For a Markdown replacement,
    compare the existing content unless the user explicitly authorized a full
    replacement. Use `--if-match` when the CLI exposes a version or ETag.
-3. The user\'s task authorizes its requested changes. Resolve IDs from reads or
+3. The user's task authorizes its requested changes. Resolve IDs from reads or
    creation results and choose routine implementation details within that scope;
    do not require the user to supply generated IDs or repeat an existing approval.
    Ask only when targets remain ambiguous or the change exceeds the request.
 4. Confirm files and external URLs are user-authorized and do not contain
    credentials or private data not intended for the target workspace.
 
-The CLI intentionally rejects DELETE API calls. This Skill does not execute or
-suggest bypasses; use a dedicated deletion workflow with a second confirmation.
+Generic `api call DELETE` is blocked. For a specifically authorized deletion
+of the active author's own comment, verify its ID, author and target, then use
+the dedicated deletion workflow in [Collaboration](references/collaboration.md).
+Keep the separate confirmation step for destructive actions. Never bypass
+the CLI's deletion restriction.
 
 ## Memory templates
 
@@ -253,8 +268,8 @@ flowus --json page get <page_id>
 flowus markdown get <page_id> > page.md
 ```
 
-Use Markdown for page content work whenever possible. It is easier to inspect,
-edit, and diff than raw block JSON.
+Use Markdown to inspect page content. For an append or a request to retain
+comment anchors, preserve the original blocks and avoid Markdown replacement.
 
 ### Replace page Markdown
 
@@ -289,6 +304,10 @@ the copy beside the source.
 
 ### Blocks and children
 
+For `block append`, follow the [keyed append examples](references/collaboration.md).
+Choose one route before the first write. An ambiguous response is never a reason
+to switch tools and repeat the write.
+
 For callout/toggle first-line edits, blank placeholders or moving a title out of
 a child paragraph, read [Own text and children](references/block-own-text.md).
 `callout.rich_text` is the callout first editable line; `toggle.rich_text` is the
@@ -298,7 +317,6 @@ its children; Markdown alone cannot establish equivalent layout.
 ```bash
 flowus --json block get <block_id>
 flowus --json block children <block_id>
-flowus --json block append <block_id> --body children.json
 flowus --json block update <block_id> --body block-patch.json
 ```
 
@@ -359,26 +377,33 @@ flowus --json block append-file <block_id> --external-url https://example.com/re
 
 ## Fallback API calls
 
-Use `api call` only when no domain command covers the endpoint. Lookup sequence:
+Use `api call` when the installed domain command lacks a required feature.
+Inspect local help and the embedded catalog first.
 
 ```bash
 flowus api ls --plain
 flowus api --docs /v2/blocks/{block_id}/children -X PATCH
 flowus api --spec /v2/blocks/{block_id}/children -X PATCH
-flowus --json api call PATCH /v2/blocks/:block_id/children --param block_id=<block_id> --body body.json
+flowus api call --help
 ```
 
-For `POST`, `PUT`, or `PATCH`, read `--docs` and `--spec` first and apply the
-write-safety rules above. `--param` fills path placeholders first; remaining
-keys become query parameters. Use `--header NAME=VALUE` only for non-secret
-headers such as `If-Match`; never put credentials or sessions in headers.
+If the embedded catalog lacks a field or route, use the documented examples in
+[Collaboration](references/collaboration.md) or the [current API docs](https://flowus.cn/developer-api/v2/zh/reference/scopes).
+Apply the write-safety rules above. For example, a verified page ID can be
+used with `flowus --json api call GET "/v2/pages/$PAGE_ID" --param include_lock=true`.
+Use `--param` for path or query parameters and `--header NAME=VALUE` only for
+non-secret headers such as `Idempotency-Key`. Never pass credentials in headers.
 
 ## Troubleshooting
 
 - Command not found: offer the official installer at `https://cdn2.flowus.cn/flowus-cli/install` and wait for explicit approval before using it.
-- Unknown command or option: ask approval before running `flowus update`, then run `flowus <command> --help`.
+- Unknown command or option: check the installed flags and documented fallback
+  before offering an upgrade.
+- HTTP 403: check the granted scopes and the caller's current access.
+  Never retry a denied action through another tool.
 - Authentication failure: run `flowus --json doctor`, then follow the OAuth
   refresh and sandbox-permission rules above. Do not equate every failure or
   HTTP 401 with an expired refresh token.
 - Unexpected API shape: run `flowus api --docs <PATH> -X <METHOD>` and
-  `flowus api --spec <PATH> -X <METHOD>` before retrying.
+  `flowus api --spec <PATH> -X <METHOD>` and compare against the current docs.
+  Read back any write with an uncertain outcome before deciding whether to retry.

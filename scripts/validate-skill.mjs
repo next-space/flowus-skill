@@ -75,6 +75,10 @@ for (const expected of [
   expectIncludes(skill, expected, `skills/${skillName}/SKILL.md`);
 }
 
+const collaboration = 'references/collaboration.md';
+expectIncludes(skill, collaboration, 'collaboration recipe link');
+await requireFile(`skills/${skillName}/${collaboration}`);
+
 const nativeReference = await readText('skills/flowus-cli/references/native-database-fields.md');
 const nativeBodies = [...nativeReference.matchAll(/\x60\x60\x60json\n([\s\S]*?)\n\x60\x60\x60/g)];
 if (nativeBodies.length !== 5) errors.push('Native database recipe must contain its five complete JSON request files.');
