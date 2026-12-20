@@ -75,6 +75,19 @@ for (const expected of [
   expectIncludes(skill, expected, `skills/${skillName}/SKILL.md`);
 }
 
+expectIncludes(skill, 'references/append-blocks.md', 'append recipe link');
+const recipe = await readText(`skills/${skillName}/references/append-blocks.md`);
+const nested = JSON.parse(recipe.split('```json')[1].split('```')[0]);
+const toggle = nested.children[0];
+const table = toggle.children[0];
+const row = table.children[0];
+expectEqual(toggle.type, 'toggle', 'parent type');
+expectEqual(table.type, 'table', 'nested table');
+expectEqual(row.type, 'table_row', 'row type');
+expectEqual(row.table_row.cells.length, table.table.table_width, 'row width');
+expectEqual(row.table_row.cells[0][0].type, 'text', 'cell type');
+expectIncludes(recipe, commandName + '_append_block_children', 'MCP append help');
+
 const collaboration = 'references/collaboration.md';
 expectIncludes(skill, collaboration, 'collaboration recipe link');
 await requireFile(`skills/${skillName}/${collaboration}`);
